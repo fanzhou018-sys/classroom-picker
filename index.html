@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>随机点名器</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background: #1a1a2e;
+    color: #eee;
+    font-family: 'Microsoft YaHei', 'PingFang SC', system-ui, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    user-select: none;
+  }
+  .container {
+    width: 100%;
+    max-width: 800px;
+    padding: 40px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 40px;
+  }
+
+  h1 {
+    font-size: 1.8rem;
+    font-weight: normal;
+    letter-spacing: 0.2em;
+    color: #999;
+  }
+
+  /* 名字展示区 */
+  .display {
+    width: 100%;
+    height: 200px;
+    background: #16213e;
+    border: 2px solid #0f3460;
+    border-radius: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: border-color 0.3s, box-shadow 0.3s;
+  }
+  .display.rolling {
+    border-color: #e94560;
+    box-shadow: 0 0 40px rgba(233,69,96,0.3);
+  }
+  .display.result {
+    border-color: #4ecca3;
+    box-shadow: 0 0 40px rgba(78,204,163,0.4);
+  }
+  #nameDisplay {
+    font-size: 5rem;
+    font-weight: bold;
+    letter-spacing: 0.15em;
+    transition: color 0.3s;
+  }
+  .display.rolling #nameDisplay { color: #e94560; }
+  .display.result #nameDisplay { color: #4ecca3; }
+  .display.idle #nameDisplay { color: #888; }
+
+  /* 按钮 */
+  .btn-row {
+    display: flex;
+    gap: 20px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .btn {
+    padding: 14px 40px;
+    border: none;
+    border-radius: 12px;
+    font-size: 1.2rem;
+    font-family: inherit;
+    cursor: pointer;
+    letter-spacing: 0.06em;
+    transition: transform 0.1s, opacity 0.2s;
+  }
+  .btn:active { transform: scale(0.95); }
+  .btn-start {
+    background: #e94560;
+    color: #fff;
+    min-width: 180px;
+  }
+  .btn-start:hover { background: #d63851; }
+  .btn-start:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-reset {
+    background: transparent;
+    color: #999;
+    border: 2px solid #444;
+  }
+  .btn-reset:hover { border-color: #4ecca3; color: #4ecca3; }
+  .btn-edit {
+    background: transparent;
+    color: #999;
+    border: 2px solid #444;
+    font-size: 0.95rem;
+    padding: 10px 24px;
+  }
+  .btn-edit:hover { border-color: #e94560; color: #e94560; }
+
+  /* 统计 */
+  .stats {
+    color: #666;
+    font-size: 0.9rem;
+    letter-spacing: 0.06em;
+  }
+  .stats span { color: #4ecca3; }
+
+  /* 编辑框 */
+  .edit-panel {
+    display: none;
+    width: 100%;
+  }
+  .edit-panel.show { display: block; }
+  .edit-panel textarea {
+    width: 100%;
+    height: 260px;
+    background: #16213e;
+    border: 1px solid #0f3460;
+    border-radius: 12px;
+    color: #ccc;
+    font-size: 1.1rem;
+    font-family: inherit;
+    padding: 16px;
+    line-height: 2;
+    resize: vertical;
+    outline: none;
+  }
+  .edit-panel textarea:focus { border-color: #e94560; }
+  .edit-panel .hint {
+    color: #555;
+    font-size: 0.8rem;
+    margin-top: 8px;
+  }
+
+  /* 已点记录 */
+  .history {
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: center;
+    min-height: 30px;
+  }
+  .history .tag {
+    background: #16213e;
+    color: #4ecca3;
+    padding: 4px 14px;
+    border-radius: 20px;
+    font-size: 0.9rem;
+    letter-spacing: 0.04em;
+  }
+
+  /* 动画效果 */
+  @keyframes pop {
+    0% { transform: scale(1); }
+    50% { transform: scale(1.08); }
+    100% { transform: scale(1); }
+  }
+  .display.result { animation: pop 0.4s ease-out; }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <h1>随机点名</h1>
+
+  <!-- 展示区 -->
+  <div class="display idle" id="displayBox">
+    <span id="nameDisplay">准备点名</span>
+  </div>
+
+  <!-- 按钮 -->
+  <div class="btn-row">
+    <button class="btn btn-start" id="btnStart">开始点名</button>
+    <button class="btn btn-reset" id="btnReset">重置</button>
+    <button class="btn btn-edit" id="btnEdit">编辑名单</button>
+  </div>
+
+  <!-- 编辑面板 -->
+  <div class="edit-panel" id="editPanel">
+    <textarea id="nameList" placeholder="每行一个名字&#10;例如：&#10;张三&#10;李四&#10;王五"></textarea>
+    <div class="hint">每行一个名字，编辑后点击外部区域自动保存</div>
+  </div>
+
+  <!-- 统计 -->
+  <div class="stats">
+    共 <span id="totalCount">0</span> 人 · 已点 <span id="pickedCount">0</span> 人 · 剩余 <span id="remainCount">0</span> 人
+  </div>
+
+  <!-- 已点记录 -->
+  <div class="history" id="history"></div>
+</div>
+
+<script>
+// 默认名单
+const defaultNames = [
+  '张三', '李四', '王五', '赵六', '钱七',
+  '孙八', '周九', '吴十', '郑十一', '冯十二',
+  '陈同学', '沈同学', '杨同学', '朱同学', '马同学',
+  '刘小明', '黄小红', '林小华', '何小丽', '王小军',
+  '张伟', '李娜', '王芳', '赵敏', '周杰',
+  '吴磊', '郑爽', '孙权', '冯巩', '陈静',
+  '沈腾', '杨柳', '朱婷', '马超', '刘备',
+  '关羽', '张飞', '赵云', '诸葛亮', '曹操'
+];
+
+const STORAGE_KEY = 'classroom_picker_names';
+
+let allNames = [];
+let remaining = [];
+let picked = [];
+let rolling = false;
+let rollTimer = null;
+
+// DOM
+const displayBox = document.getElementById('displayBox');
+const nameDisplay = document.getElementById('nameDisplay');
+const btnStart = document.getElementById('btnStart');
+const btnReset = document.getElementById('btnReset');
+const btnEdit = document.getElementById('btnEdit');
+const editPanel = document.getElementById('editPanel');
+const nameListEl = document.getElementById('nameList');
+const totalCount = document.getElementById('totalCount');
+const pickedCount = document.getElementById('pickedCount');
+const remainCount = document.getElementById('remainCount');
+const history = document.getElementById('history');
+
+function loadNames() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr) && arr.length > 0) return arr;
+    }
+  } catch(e) {}
+  return [...defaultNames];
+}
+
+function saveNames() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(allNames));
+}
+
+function init() {
+  allNames = loadNames();
+  reset();
+  nameListEl.value = allNames.join('\n');
+  updateUI();
+}
+
+function reset() {
+  remaining = [...allNames];
+  picked = [];
+  history.innerHTML = '';
+  displayBox.className = 'display idle';
+  nameDisplay.textContent = '准备点名';
+  updateUI();
+}
+
+function updateUI() {
+  totalCount.textContent = allNames.length;
+  pickedCount.textContent = picked.length;
+  remainCount.textContent = remaining.length;
+
+  if (remaining.length === 0 && allNames.length > 0) {
+    btnStart.disabled = true;
+    btnStart.textContent = '已全部点完';
+  } else {
+    btnStart.disabled = false;
+    btnStart.textContent = '开始点名';
+  }
+}
+
+function renderHistory() {
+  history.innerHTML = '';
+  picked.forEach(name => {
+    const tag = document.createElement('span');
+    tag.className = 'tag';
+    tag.textContent = name;
+    history.appendChild(tag);
+  });
+}
+
+function startRoll() {
+  if (remaining.length === 0) return;
+  if (rolling) return;
+
+  rolling = true;
+  btnStart.textContent = '停止';
+
+  let speed = 50; // ms per change
+  let count = 0;
+
+  function tick() {
+    // 从所有名字中随机闪（不限于剩余）
+    const idx = Math.floor(Math.random() * allNames.length);
+    nameDisplay.textContent = allNames[idx];
+    displayBox.className = 'display rolling';
+
+    count++;
+    // 逐渐变慢
+    if (count > 15) speed = 100;
+    if (count > 25) speed = 180;
+    if (count > 35) speed = 280;
+    if (count > 45) speed = 400;
+    if (count > 50) {
+      stopRoll();
+      return;
+    }
+
+    rollTimer = setTimeout(tick, speed);
+  }
+
+  tick();
+}
+
+function stopRoll() {
+  rolling = false;
+  clearTimeout(rollTimer);
+
+  // 从剩余中随机选一个
+  const idx = Math.floor(Math.random() * remaining.length);
+  const chosen = remaining.splice(idx, 1)[0];
+  picked.push(chosen);
+
+  nameDisplay.textContent = chosen;
+  displayBox.className = 'display result';
+  btnStart.textContent = '开始点名';
+  renderHistory();
+  updateUI();
+
+  // 3 秒后恢复样式
+  setTimeout(() => {
+    if (displayBox.className === 'display result') {
+      displayBox.className = 'display idle';
+    }
+  }, 3000);
+}
+
+// 事件
+btnStart.addEventListener('click', () => {
+  if (rolling) {
+    stopRoll();
+  } else {
+    startRoll();
+  }
+});
+
+btnReset.addEventListener('click', () => {
+  if (rolling) {
+    clearTimeout(rollTimer);
+    rolling = false;
+  }
+  reset();
+});
+
+btnEdit.addEventListener('click', () => {
+  editPanel.classList.toggle('show');
+  nameListEl.value = allNames.join('\n');
+  if (editPanel.classList.contains('show')) {
+    nameListEl.focus();
+  }
+});
+
+// 编辑框失焦自动保存
+nameListEl.addEventListener('blur', () => {
+  const lines = nameListEl.value.split('\n').map(s => s.trim()).filter(s => s.length > 0);
+  if (lines.length === 0) {
+    nameListEl.value = allNames.join('\n');
+    return;
+  }
+  allNames = lines;
+  saveNames();
+  reset();
+});
+
+// 键盘快捷键：空格开始/停止
+document.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'TEXTAREA') return; // 编辑时不触发
+  if (e.key === ' ' || e.key === 'Enter') {
+    e.preventDefault();
+    if (rolling) stopRoll();
+    else startRoll();
+  }
+});
+
+init();
+</script>
+</body>
+</html>
